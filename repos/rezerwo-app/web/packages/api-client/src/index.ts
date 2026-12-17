@@ -93,3 +93,19 @@ export async function createRoom(input: { name: string; officeId: string; capaci
   }
   return { id: `room-${Date.now()}`, name: input.name, office: officeNames[Number(input.officeId)] ?? input.officeId, capacity: input.capacity, equipment: [], hourlyRateMinor: 0 };
 }
+
+const officeTimeZones: Record<string, string> = Object.fromEntries(sampleOffices.map((office) => [office.name, office.timeZone]));
+
+/** Time zone of an office by the name used in the frontend ("Warszawa", "Lizbona"). */
+export function officeTimeZone(office: string): string | undefined { return officeTimeZones[office]; }
+
+/** The confirmed booking of a room with the earliest start that has not ended at `now`; an ongoing meeting still counts. */
+export function nextBooking(bookings: Booking[], roomId: string, now: Date | number): Booking | undefined {
+  const nowMs = typeof now === "number" ? now : now.getTime();
+  let next: Booking | undefined;
+  for (const booking of bookings) {
+    if (booking.roomId !== roomId || booking.status !== "confirmed" || !(Date.parse(booking.endsAt) > nowMs)) continue;
+    if (!next || Date.parse(booking.startsAt) < Date.parse(next.startsAt)) next = booking;
+  }
+  return next;
+}

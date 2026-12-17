@@ -48,3 +48,62 @@ describe("API response mapping", () => {
     }));
   });
 });
+
+describe("nextBooking", () => {
+  const booking = (id: string, roomId: string, startsAt: string, endsAt: string, status: "confirmed" | "cancelled" = "confirmed") =>
+    ({ id, roomId, roomName: roomId, office: "Warszawa", startsAt, endsAt, title: "", attendees: 1, status });
+  const now = Date.parse("2026-12-17T12:00:00Z");
+
+  it("returns undefined for a room without upcoming bookings", async () => {
+    const { nextBooking } = await import("./index");
+    expect(nextBooking([], "1", now)).toBeUndefined();
+    expect(nextBooking([booking("a", "1", "2026-12-17T09:00:00Z", "2026-12-17T10:00:00Z")], "1", now)).toBeUndefined();
+  });
+
+  it("keeps an ongoing meeting as the next booking", async () => {
+    const { nextBooking } = await import("./index");
+    const ongoing = booking("ongoing", "1", "2026-12-17T11:30:00Z", "2026-12-17T12:30:00Z");
+    const later = booking("later", "1", "2026-12-17T13:00:00Z", "2026-12-17T14:00:00Z");
+    expect(nextBooking([later, ongoing], "1", now)).toBe(ongoing);
+  });
+
+  it("skips a booking that ends exactly now", async () => {
+    const { nextBooking } = await import("./index");
+    const ended = booking("ended", "1", "2026-12-17T11:00:00Z", "2026-12-17T12:00:00Z");
+    const later = booking("later", "1", "2026-12-17T15:00:00Z", "2026-12-17T16:00:00Z");
+    expect(nextBooking([ended, later], "1", now)).toBe(later);
+    expect(nextBooking([ended, later], "1", now - 1)).toBe(ended);
+  });
+
+  it("ignores cancelled bookings and picks the next confirmed one", async () => {
+    const { nextBooking } = await import("./index");
+    const cancelled = booking("cancelled", "1", "2026-12-18T09:00:00Z", "2026-12-18T10:00:00Z", "cancelled");
+    const confirmed = booking("confirmed", "1", "2026-12-19T11:00:00Z", "2026-12-19T12:00:00Z");
+    expect(nextBooking([cancelled, confirmed], "1", now)).toBe(confirmed);
+  });
+
+  it("picks the earliest start from unsorted bookings, comparing instants and not text", async () => {
+    const { nextBooking } = await import("./index");
+    const third = booking("third", "1", "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z");
+    const first = booking("first", "1", "2026-12-18T10:00:00+01:00", "2026-12-18T11:00:00+01:00");
+    const second = booking("second", "1", "2026-12-18T09:30:00Z", "2026-12-18T10:30:00Z");
+    expect(nextBooking([third, second, first], "1", new Date(now))).toBe(first);
+  });
+
+  it("does not mix bookings of other rooms", async () => {
+    const { nextBooking } = await import("./index");
+    const other = booking("other", "2", "2026-12-18T09:00:00Z", "2026-12-18T10:00:00Z");
+    const own = booking("own", "1", "2026-12-18T11:00:00Z", "2026-12-18T12:00:00Z");
+    expect(nextBooking([other, own], "1", now)).toBe(own);
+    expect(nextBooking([other], "3", now)).toBeUndefined();
+  });
+});
+
+describe("officeTimeZone", () => {
+  it("maps frontend office names to their time zones", async () => {
+    const { officeTimeZone } = await import("./index");
+    expect(officeTimeZone("Warszawa")).toBe("Europe/Warsaw");
+    expect(officeTimeZone("Lizbona")).toBe("Europe/Lisbon");
+    expect(officeTimeZone("Lisboa")).toBeUndefined();
+  });
+});
