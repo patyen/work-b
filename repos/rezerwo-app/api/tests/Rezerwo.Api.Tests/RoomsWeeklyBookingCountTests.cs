@@ -183,6 +183,46 @@ public sealed class RoomsWeeklyBookingCountTests
         Assert.That(counts[1], Is.EqualTo(expected));
     }
 
+    // Warsaw local day 2026-12-01: 2026-11-30T23:00Z .. 2026-12-01T23:00Z.
+    [Test]
+    public async Task Availability_returns_only_bookings_overlapping_the_local_day_in_start_order()
+    {
+        using var app = new ApiFactory();
+        using var client = CreateClient(app);
+        await ReplaceBookings(
+            app,
+            Booking(1, "2026-12-01T22:30:00Z", "2026-12-01T23:30:00Z"),
+            Booking(1, "2026-11-30T10:00:00Z", "2026-11-30T11:00:00Z"),
+            Booking(1, "2026-11-30T22:00:00Z", "2026-11-30T23:00:00Z"),
+            Booking(1, "2026-11-30T22:30:00Z", "2026-11-30T23:30:00Z"),
+            Booking(1, "2026-12-02T08:00:00Z", "2026-12-02T09:00:00Z")
+        );
+
+        var slots = await client.GetFromJsonAsync<JsonElement[]>(
+            "/rooms/1/availability?date=2026-12-01"
+        );
+        var starts = slots!
+            .Select(s =>
+                DateTimeOffset.Parse(
+                    s.GetProperty("startsAtUtc").GetString()!,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal
+                )
+            )
+            .ToArray();
+
+        Assert.That(
+            starts,
+            Is.EqualTo(
+                new[]
+                {
+                    DateTimeOffset.Parse("2026-11-30T22:30:00Z"),
+                    DateTimeOffset.Parse("2026-12-01T22:30:00Z"),
+                }
+            )
+        );
+    }
+
     private static HttpClient CreateClient(ApiFactory app)
     {
         var client = app.CreateClient();
